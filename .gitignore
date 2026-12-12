@@ -1,0 +1,50 @@
+# ---- Python 缓存与虚拟环境 ----
+**/__pycache__/
+**/*.py[cod]
+**/.pytest_cache/
+**/.venv/
+**/venv/
+backend/.venv/
+backend/.env
+
+# ---- 运行期数据（含数据库 / 加密密钥 / 账号凭据，勿提交）----
+backend/data/
+*.db
+*.db-shm
+*.db-wal
+secret.key
+accounts.json
+
+# ---- 日志与临时文件 ----
+*.log
+*.tmp
+temp/
+
+# ---- 前端依赖与构建产物（由本地重新安装/构建）----
+frontend/node_modules/
+frontend/dist/
+
+# ---- 底座仓库（第三方独立 Git 仓库，体积大；按 README 说明克隆即可）----
+vendor/
+
+# ---- 桌面化启动器打包产物（由 juyuan_launcher.py 生成）----
+build/
+/JuyuanLauncher.exe
+
+# ---- Tauri / Sidecar 构建产物 ----
+src-tauri/target/
+src-tauri/gen/schemas/
+src-tauri/binaries/*.exe
+src-tauri/icons/android/
+src-tauri/icons/ios/
+src-tauri/icons/*.icns
+src-tauri/icons/Square*.png
+src-tauri/icons/StoreLogo.png
+src-tauri/icons/64x64.png
+dist-sidecars/
+*.msi
+*.msix
+
+# ---- 其他 ----
+**/.DS_Store
+**/Thumbs.db

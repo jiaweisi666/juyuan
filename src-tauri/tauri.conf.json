@@ -1,0 +1,46 @@
+{
+  "$schema": "../frontend/node_modules/@tauri-apps/cli/config.schema.json",
+  "productName": "聚元",
+  "version": "0.1.0",
+  "identifier": "com.jiaweisi.juyuan",
+  "build": {
+    "beforeDevCommand": "npm --prefix ../frontend run dev -- --host 127.0.0.1",
+    "devUrl": "http://127.0.0.1:5273",
+    "beforeBuildCommand": "npm --prefix ../frontend run build",
+    "frontendDist": "../frontend/dist"
+  },
+  "app": {
+    "windows": [],
+    "security": {
+      "csp": "default-src 'self' customprotocol: asset:; connect-src 'self' ipc: http://ipc.localhost http://127.0.0.1:*; img-src 'self' asset: http://asset.localhost data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "useLocalToolsDir": true,
+    "targets": ["msi"],
+    "externalBin": [
+      "binaries/juyuan-gateway",
+      "binaries/universal-web-api"
+    ],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico"
+    ],
+    "publisher": "jiaweisi",
+    "shortDescription": "聚元 AI 模型聚合网关",
+    "longDescription": "把网页版 DeepSeek 转换为本地 OpenAI / Anthropic 兼容接口，并提供统一桌面控制台。",
+    "windows": {
+      "bundleVCRuntime": true,
+      "wix": {
+        "language": "zh-CN"
+      },
+      "webviewInstallMode": {
+        "type": "offlineInstaller",
+        "silent": true
+      }
+    }
+  }
+}

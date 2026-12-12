@@ -9,7 +9,16 @@ const LS_API_KEY = 'juyuan.apiKey'
 const LS_ADMIN_TOKEN = 'juyuan.adminToken'
 const LS_BASE_URL = 'juyuan.baseUrl'
 
+let desktopBaseUrl = ''
+let desktopAdminToken = ''
+
+export function configureDesktopRuntime({ baseUrl: b, adminToken } = {}) {
+  desktopBaseUrl = (b || '').replace(/\/$/, '')
+  desktopAdminToken = adminToken || ''
+}
+
 function baseUrl() {
+  if (desktopBaseUrl) return desktopBaseUrl
   return (localStorage.getItem(LS_BASE_URL) || '').replace(/\/$/, '')
 }
 
@@ -30,7 +39,7 @@ export function saveClientConfig({ baseUrl: b, apiKey, adminToken }) {
 function authHeaders() {
   const headers = {}
   const apiKey = localStorage.getItem(LS_API_KEY)
-  const adminToken = localStorage.getItem(LS_ADMIN_TOKEN)
+  const adminToken = desktopAdminToken || localStorage.getItem(LS_ADMIN_TOKEN)
   if (apiKey) headers['Authorization'] = `Bearer ${apiKey}`
   if (adminToken) headers['x-admin-token'] = adminToken
   return headers

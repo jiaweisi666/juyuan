@@ -1,7 +1,7 @@
 {
   "$schema": "../frontend/node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "聚元",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "identifier": "com.jiaweisi.juyuan",
   "build": {
     "beforeDevCommand": "npm --prefix ../frontend run dev -- --host 127.0.0.1",
@@ -17,6 +17,7 @@
   },
   "bundle": {
     "active": true,
+    "createUpdaterArtifacts": true,
     "useLocalToolsDir": true,
     "targets": ["msi"],
     "externalBin": [
@@ -40,6 +41,18 @@
       "webviewInstallMode": {
         "type": "offlineInstaller",
         "silent": true
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDBCQTdDQkRDNzhBNUE5RDQKUldUVXFhVjQzTXVuQzNPQ1ZIZVBISkpNS0s0U25FNG1teW04MnlvNVdtODN4OFJjeFVabjZ6elAK",
+      "endpoints": [
+        "https://github.com/jiaweisi666/juyuan/releases/latest/download/latest.json"
+      ],
+      "allowDowngrades": false,
+      "windows": {
+        "installMode": "passive"
       }
     }
   }

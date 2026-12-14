@@ -1,0 +1,258 @@
+name: Release Windows x64
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "要构建并发布的版本 Tag（例如 v0.1.1）"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-windows-${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+
+jobs:
+  release:
+    name: Build MSI and Draft Release
+    runs-on: windows-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+          fetch-depth: 0
+
+      - name: Verify trusted release tag and version
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $tag = $env:RELEASE_TAG
+          if ($tag -notmatch '^v\d+\.\d+\.\d+$') {
+            throw "Release tag must use vMAJOR.MINOR.PATCH: $tag"
+          }
+
+          $tagCommit = git rev-parse --verify "refs/tags/$tag^{commit}"
+          if ($LASTEXITCODE -ne 0) {
+            throw "Release tag does not exist: $tag"
+          }
+          git fetch origin main --no-tags
+          if ($LASTEXITCODE -ne 0) {
+            throw "Unable to fetch origin/main."
+          }
+          git merge-base --is-ancestor $tagCommit origin/main
+          if ($LASTEXITCODE -ne 0) {
+            throw "Release tag $tag is not contained in origin/main."
+          }
+
+          $releaseResponse = Invoke-WebRequest -UseBasicParsing -SkipHttpErrorCheck `
+            -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/tags/$tag" `
+            -Headers @{
+              Authorization = "Bearer $env:GH_TOKEN"
+              Accept = "application/vnd.github+json"
+              "X-GitHub-Api-Version" = "2022-11-28"
+            }
+          if ($releaseResponse.StatusCode -eq 200) {
+            throw "A GitHub Release already exists for $tag. Existing releases are never overwritten."
+          }
+          if ($releaseResponse.StatusCode -ne 404) {
+            throw "Unable to verify that no Release exists for $tag (HTTP $($releaseResponse.StatusCode))."
+          }
+
+          $expected = $tag.Substring(1)
+          $tauriVersion = (Get-Content -Raw src-tauri/tauri.conf.json | ConvertFrom-Json).version
+          $frontendVersion = (Get-Content -Raw frontend/package.json | ConvertFrom-Json).version
+          $cargoText = Get-Content -Raw src-tauri/Cargo.toml
+          $cargoMatch = [regex]::Match($cargoText, '(?m)^version = "([^"]+)"')
+          $cargoVersion = $cargoMatch.Groups[1].Value
+          $backendMatch = Select-String -Path backend/app/__init__.py -Pattern '__version__ = "([^"]+)"'
+          $backendVersion = $backendMatch.Matches[0].Groups[1].Value
+
+          $versions = @{
+            "tauri.conf.json" = $tauriVersion
+            "frontend/package.json" = $frontendVersion
+            "src-tauri/Cargo.toml" = $cargoVersion
+            "backend/app/__init__.py" = $backendVersion
+          }
+          foreach ($entry in $versions.GetEnumerator()) {
+            if ($entry.Value -ne $expected) {
+              throw "Version mismatch in $($entry.Key): expected $expected, found $($entry.Value)"
+            }
+          }
+
+      - name: Set up Python 3.14
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Set up Rust stable MSVC
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Clone and patch universal-web-api
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          git clone https://github.com/lumingya/universal-web-api.git vendor/universal-web-api
+          if ($LASTEXITCODE -ne 0) { throw "Failed to clone universal-web-api." }
+          git -C vendor/universal-web-api checkout --detach 29d9685
+          if ($LASTEXITCODE -ne 0) { throw "Failed to checkout pinned universal-web-api commit." }
+          $patch = (Resolve-Path patches/universal-web-api-juyuan.patch).Path
+          git -C vendor/universal-web-api apply --check $patch
+          if ($LASTEXITCODE -ne 0) { throw "Juyuan patch no longer applies to universal-web-api@29d9685." }
+          git -C vendor/universal-web-api apply $patch
+          if ($LASTEXITCODE -ne 0) { throw "Failed to apply Juyuan patch." }
+
+      - name: Create isolated Python environments
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          python -m venv backend/.venv
+          python -m venv vendor/universal-web-api/venv
+
+          & backend/.venv/Scripts/python.exe -m pip install --upgrade pip
+          if ($LASTEXITCODE -ne 0) { throw "Gateway pip upgrade failed." }
+          & backend/.venv/Scripts/python.exe -m pip install `
+            -r backend/requirements.txt `
+            -r backend/requirements-web.txt `
+            -r build-requirements.txt
+          if ($LASTEXITCODE -ne 0) { throw "Gateway dependency installation failed." }
+
+          & vendor/universal-web-api/venv/Scripts/python.exe -m pip install --upgrade pip
+          if ($LASTEXITCODE -ne 0) { throw "universal-web-api pip upgrade failed." }
+          & vendor/universal-web-api/venv/Scripts/python.exe -m pip install `
+            -r vendor/universal-web-api/requirements.txt `
+            -r build-requirements.txt
+          if ($LASTEXITCODE -ne 0) { throw "universal-web-api dependency installation failed." }
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Run source tests and build checks
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          & backend/.venv/Scripts/python.exe -m unittest discover -s backend/tests -p "test_*.py" -v
+          if ($LASTEXITCODE -ne 0) { throw "Backend tests failed." }
+          npm --prefix frontend run build
+          if ($LASTEXITCODE -ne 0) { throw "Frontend production build failed." }
+          cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
+          if ($LASTEXITCODE -ne 0) { throw "Rust formatting check failed." }
+          cargo check --locked --manifest-path src-tauri/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { throw "Rust compilation check failed." }
+
+      - name: Build both Python Sidecars
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          & ./scripts/build-sidecars.ps1
+          if ($LASTEXITCODE -ne 0) { throw "Sidecar build failed." }
+          foreach ($binary in @(
+            "src-tauri/binaries/juyuan-gateway-x86_64-pc-windows-msvc.exe",
+            "src-tauri/binaries/universal-web-api-x86_64-pc-windows-msvc.exe"
+          )) {
+            if (-not (Test-Path -LiteralPath $binary)) {
+              throw "Missing sidecar: $binary"
+            }
+          }
+
+      - name: Load Chinese release notes
+        id: release_notes
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $body = Get-Content -Raw docs/release-notes-v0.1.1.md
+          "body<<JUYUAN_RELEASE_NOTES_EOF" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          $body | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          "JUYUAN_RELEASE_NOTES_EOF" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+
+      - name: Build MSI and create Draft Release
+        id: tauri
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: .
+          tauriScript: frontend/node_modules/.bin/tauri.cmd
+          args: --bundles msi
+          tagName: ${{ env.RELEASE_TAG }}
+          releaseName: 聚元 ${{ env.RELEASE_TAG }}
+          releaseBody: ${{ steps.release_notes.outputs.body }}
+          releaseDraft: true
+          prerelease: false
+          retryAttempts: 2
+          uploadUpdaterJson: true
+          updaterJsonPreferNsis: false
+          uploadUpdaterSignatures: true
+          uploadPlainBinary: false
+
+      - name: Generate and upload MSI SHA256
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $files = @(Get-ChildItem "src-tauri/target/release/bundle/msi" -Filter "*.msi" -File)
+          if ($files.Count -ne 1) {
+            throw "Expected exactly one MSI, found $($files.Count)."
+          }
+          $msi = $files[0]
+          $hash = Get-FileHash -LiteralPath $msi.FullName -Algorithm SHA256
+          $checksumPath = "$($msi.FullName).sha256"
+          "$($hash.Hash.ToLowerInvariant())  $($msi.Name)" |
+            Set-Content -LiteralPath $checksumPath -Encoding ascii
+
+          gh release upload $env:RELEASE_TAG $checksumPath --repo $env:GITHUB_REPOSITORY
+          if ($LASTEXITCODE -ne 0) {
+            throw "Failed to upload SHA256 checksum."
+          }
+
+          $assetNames = gh release view $env:RELEASE_TAG --repo $env:GITHUB_REPOSITORY --json assets --jq ".assets[].name"
+          if ($LASTEXITCODE -ne 0) {
+            throw "Unable to inspect Draft Release assets."
+          }
+          foreach ($requiredSuffix in @(".msi", ".msi.sig", "latest.json", ".msi.sha256")) {
+            if (-not ($assetNames | Where-Object { $_.EndsWith($requiredSuffix) })) {
+              throw "Required release asset is missing: *$requiredSuffix"
+            }
+          }
+
+          @"
+          ## 聚元 $env:RELEASE_TAG Windows x64
+
+          - Draft Release: https://github.com/$env:GITHUB_REPOSITORY/releases
+          - MSI: `$($msi.Name)`
+          - SHA256: `$($hash.Hash.ToLowerInvariant())`
+          - Updater manifest: `latest.json`
+          - Updater signature: `*.msi.sig`
+          - Authenticode: 未配置，Windows 可能显示“未知发布者”
+          "@ | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Encoding utf8

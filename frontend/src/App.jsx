@@ -20,6 +20,7 @@ import {
   InfoIcon,
 } from './components/icons.jsx'
 import { Button, Field, Input, Modal, Pill } from './components/ui.jsx'
+import UpdaterPanel from './components/UpdaterPanel.jsx'
 
 const TABS = [
   { id: 'chat', label: '对话', icon: ChatIcon },
@@ -203,8 +204,9 @@ function SettingsModal({ open, gateway, online, onClose, onSaved }) {
   return (
     <Modal
       open={open}
-      title="网关连接设置"
+      title="设置"
       onClose={onClose}
+      width="540px"
       footer={
         <>
           <Button onClick={onClose}>取消</Button>
@@ -259,6 +261,7 @@ function SettingsModal({ open, gateway, online, onClose, onSaved }) {
             onChange={(e) => setForm({ ...form, adminToken: e.target.value })}
           />
         </Field>
+        <UpdaterPanel />
       </div>
     </Modal>
   )

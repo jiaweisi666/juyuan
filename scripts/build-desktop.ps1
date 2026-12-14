@@ -11,8 +11,44 @@ $env:Path = "$env:CARGO_HOME\bin;" + $env:Path
 $Root = Split-Path -Parent $PSScriptRoot
 $TauriCli = Join-Path $Root 'frontend\node_modules\.bin\tauri.cmd'
 
+if (-not $env:TAURI_SIGNING_PRIVATE_KEY) {
+  $defaultKey = Join-Path $env:USERPROFILE '.tauri\juyuan.key'
+  if (Test-Path -LiteralPath $defaultKey) {
+    $env:TAURI_SIGNING_PRIVATE_KEY = $defaultKey
+  }
+}
+
+if (-not $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD) {
+  $encryptedPassword = Join-Path $env:USERPROFILE '.tauri\juyuan-key-password.dpapi'
+  if (Test-Path -LiteralPath $encryptedPassword) {
+    $encryptedText = (Get-Content -Raw -LiteralPath $encryptedPassword).Trim()
+    $securePassword = ConvertTo-SecureString $encryptedText
+    $passwordPointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($securePassword)
+    try {
+      $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringBSTR(
+        $passwordPointer
+      )
+    }
+    finally {
+      [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($passwordPointer)
+    }
+  }
+}
+
+if (-not $env:TAURI_SIGNING_PRIVATE_KEY -or -not $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD) {
+  throw @'
+Tauri updater signing credentials are required.
+Set TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD, or place
+the local key at %USERPROFILE%\.tauri\juyuan.key and its DPAPI-encrypted password
+at %USERPROFILE%\.tauri\juyuan-key-password.dpapi.
+'@
+}
+
 if (-not $SkipSidecars) {
   & (Join-Path $PSScriptRoot 'build-sidecars.ps1')
+  if ($LASTEXITCODE -ne 0) {
+    throw 'Sidecar build failed.'
+  }
 }
 
 Push-Location $Root
@@ -25,7 +61,8 @@ try {
   Pop-Location
 }
 
-Get-ChildItem (Join-Path $Root 'src-tauri\target\release\bundle\nsis') `
+Get-ChildItem (Join-Path $Root 'src-tauri\target\release\bundle\msi') `
   -File -ErrorAction SilentlyContinue |
-  Select-Object FullName, Length, LastWriteTime |
+  Where-Object { $_.Extension -in @('.msi', '.sig', '.sha256') } |
+  Select-Object Name, Length, LastWriteTime |
   Format-Table -AutoSize

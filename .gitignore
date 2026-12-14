@@ -6,14 +6,24 @@
 **/venv/
 backend/.venv/
 backend/.env
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.dpapi
 
 # ---- 运行期数据（含数据库 / 加密密钥 / 账号凭据，勿提交）----
 backend/data/
 *.db
+*.sqlite
+*.sqlite3
 *.db-shm
 *.db-wal
 secret.key
 accounts.json
+**/chrome_profile/
+**/browser-profile/
 
 # ---- 日志与临时文件 ----
 *.log
@@ -48,3 +58,6 @@ dist-sidecars/
 # ---- 其他 ----
 **/.DS_Store
 **/Thumbs.db
+
+# ---- 本地测试备份（可能包含用户数据） ----
+.local-backups/

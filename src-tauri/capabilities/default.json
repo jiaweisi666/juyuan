@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "Minimal permissions for the Juyuan desktop window",
   "windows": ["main"],
-  "permissions": ["core:default"]
+  "permissions": ["core:default", "updater:default", "process:default"]
 }

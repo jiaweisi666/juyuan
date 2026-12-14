@@ -30,7 +30,7 @@ use windows::Win32::{
     System::{
         JobObjects::{
             AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
-            SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+            SetInformationJobObject, TerminateJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
             JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
         },
         Threading::{OpenProcess, PROCESS_SET_QUOTA, PROCESS_TERMINATE},
@@ -155,6 +155,19 @@ fn assign_pid_to_job(job_raw: isize, pid: u32) {
 
 #[cfg(not(windows))]
 fn assign_pid_to_job(_job_raw: isize, _pid: u32) {}
+
+#[cfg(windows)]
+fn terminate_process_job(job_raw: isize) {
+    if job_raw == 0 {
+        return;
+    }
+    unsafe {
+        let _ = TerminateJobObject(HANDLE(job_raw as *mut _), 1);
+    }
+}
+
+#[cfg(not(windows))]
+fn terminate_process_job(_job_raw: isize) {}
 
 fn copy_tree(source: &Path, target: &Path) -> io::Result<()> {
     if source.is_file() {
@@ -392,6 +405,17 @@ async fn shutdown_sidecars(app: &AppHandle) {
             let _ = child.kill();
         }
     };
+    terminate_process_job(state.job_handle.load(Ordering::SeqCst));
+}
+
+#[tauri::command]
+async fn prepare_for_update(app: AppHandle) -> Result<(), String> {
+    let state = app.state::<DesktopState>();
+    if state.quitting.swap(true, Ordering::SeqCst) {
+        return Err("聚元已经在退出或更新中".to_string());
+    }
+    shutdown_sidecars(&app).await;
+    Ok(())
 }
 
 fn show_main_window<R: Runtime>(app: &AppHandle<R>) {
@@ -632,8 +656,13 @@ fn main() {
         }))
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_window_state::Builder::default().build())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .manage(state)
-        .invoke_handler(tauri::generate_handler![get_runtime_config])
+        .invoke_handler(tauri::generate_handler![
+            get_runtime_config,
+            prepare_for_update
+        ])
         .setup(|app| {
             create_tray(app.handle())?;
             let handle = app.handle().clone();

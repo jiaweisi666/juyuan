@@ -1,6 +1,6 @@
 [package]
 name = "juyuan-desktop"
-version = "0.1.1"
+version = "0.1.2"
 description = "Juyuan desktop application"
 authors = ["Juyuan"]
 edition = "2021"

@@ -1,3 +1,130 @@
+diff --git a/app/api/browser_routes.py b/app/api/browser_routes.py
+index 406b83c..463226e 100644
+--- a/app/api/browser_routes.py
++++ b/app/api/browser_routes.py
+@@ -185,3 +185,122 @@ def open_profile_url(
+ ):
+     verify_open_profile_url_auth(request, authorization)
+     return open_url_in_profile(_valid_web_url(payload.url), payload.profile)
++
++
++# --------------------------------------------------------------------------- #
++# 本机集成：读取登录态 Cookie / 在默认用户目录打开登录页
++#
++# 供 juyuan 网关「账号导入」使用：受控浏览器确认已登录某站点后，把该站点的
++# Cookie 交给网关写入账号池；或先在受控浏览器打开官方登录页完成登录，再读取。
++# 与 open-profile-url 相同，仅接受本机回环调用（或有效的控制面板令牌）。
++# --------------------------------------------------------------------------- #
++class ReadCookiesRequest(BaseModel):
++    url: str = Field(min_length=1, max_length=8192)
++
++
++class OpenUrlRequest(BaseModel):
++    url: str = Field(min_length=1, max_length=8192)
++
++
++def _host_of(url: str) -> str:
++    return str(urlparse(url).hostname or "").strip().lower()
++
++
++def _cookie_domain_matches(cookie_domain: str, host: str) -> bool:
++    if not host:
++        return True
++    domain = str(cookie_domain or "").strip().lower().lstrip(".")
++    if not domain:
++        return False
++    return domain == host or host.endswith(f".{domain}") or domain.endswith(f".{host}")
++
++
++def read_cookies_for_url(browser: Any, url: str) -> list[Dict[str, Any]]:
++    """读取受控浏览器中面向 ``url`` 的 Cookie（优先页级会话，回退浏览器级存储）。"""
++    for tab in list(browser.get_tabs() or []):
++        try:
++            result = tab.run_cdp("Network.getCookies", urls=[url]) or {}
++        except Exception:
++            continue
++        cookies = result.get("cookies") if isinstance(result, dict) else None
++        if cookies:
++            return [item for item in cookies if isinstance(item, dict)]
++
++    handle = browser.get_browser_handle()
++    if handle is None or not hasattr(handle, "_run_cdp"):
++        return []
++    try:
++        result = handle._run_cdp("Storage.getCookies") or {}
++    except Exception:
++        return []
++    all_cookies = result.get("cookies") if isinstance(result, dict) else []
++    host = _host_of(url)
++    return [
++        item
++        for item in (all_cookies or [])
++        if isinstance(item, dict) and _cookie_domain_matches(item.get("domain", ""), host)
++    ]
++
++
++def open_url_in_default_profile(url: str) -> Dict[str, Any]:
++    """在受控浏览器的既有用户目录中打开链接（不要求调用方提供 profile 标识）。"""
++    browser = get_browser(auto_connect=False)
++    health = browser.health_check()
++    if not isinstance(health, dict) or not health.get("connected"):
++        raise HTTPException(status_code=503, detail="项目受控浏览器未连接")
++
++    handle = browser.get_browser_handle()
++    tabs = list(browser.get_tabs() or [])
++    context_id = ""
++    for tab in tabs:
++        info = _target_info(tab)
++        context_id = str(info.get("browserContextId") or "").strip()
++        if context_id:
++            break
++
++    try:
++        kwargs: Dict[str, Any] = {"url": url}
++        if context_id:
++            kwargs["browserContextId"] = context_id
++        created = handle._run_cdp("Target.createTarget", **kwargs) or {}
++        target_id = str(created.get("targetId") or "").strip() if isinstance(created, dict) else ""
++        if target_id:
++            try:
++                handle._run_cdp("Target.activateTarget", targetId=target_id)
++            except Exception:
++                pass
++        return {"success": True, "targetId": target_id, "browserContextId": context_id}
++    except Exception as error:
++        for tab in tabs:
++            try:
++                tab.run_js("window.open(arguments[0], '_blank'); return true;", url)
++                return {"success": True, "targetId": "", "browserContextId": context_id}
++            except Exception:
++                continue
++        raise HTTPException(status_code=502, detail="无法在受控浏览器中打开链接") from error
++
++
++@router.post("/read-cookies")
++def read_cookies(
++    payload: ReadCookiesRequest,
++    request: Request,
++    authorization: Optional[str] = Header(None),
++):
++    verify_open_profile_url_auth(request, authorization)
++    url = _valid_web_url(payload.url)
++    browser = get_browser(auto_connect=False)
++    health = browser.health_check()
++    if not isinstance(health, dict) or not health.get("connected"):
++        raise HTTPException(status_code=503, detail="项目受控浏览器未连接")
++    cookies = read_cookies_for_url(browser, url)
++    return {"success": True, "url": url, "count": len(cookies), "cookies": cookies}
++
++
++@router.post("/open-url")
++def open_url(
++    payload: OpenUrlRequest,
++    request: Request,
++    authorization: Optional[str] = Header(None),
++):
++    verify_open_profile_url_auth(request, authorization)
++    return open_url_in_default_profile(_valid_web_url(payload.url))
 diff --git a/app/api/chat.py b/app/api/chat.py
 index d27e729..d3e6676 100644
 --- a/app/api/chat.py
@@ -283,31 +410,6 @@ index 74a425b..417bb62 100644
          )
  
          try:
-diff --git a/app/core/tab_pool_parts/session.py b/app/core/tab_pool_parts/session.py
-index 3ae004f..ba8cfb0 100644
---- a/app/core/tab_pool_parts/session.py
-+++ b/app/core/tab_pool_parts/session.py
-@@ -768,8 +768,6 @@ class TabSession:
- 
-         if force_new:
-             reason = "force_new_enabled"
--        elif threshold_value <= 0:
--            reason = "threshold_disabled_reuse"
-         elif not normalized_domain:
-             reason = "missing_current_domain"
-         elif not last_activity_at:
-@@ -778,6 +776,11 @@ class TabSession:
-             reason = "domain_changed"
-         elif normalized_preset and last_preset and normalized_preset != last_preset:
-             reason = "preset_changed"
-+        elif threshold_value <= 0:
-+            # 阈值为 0 的语义是「不按时间自动新开」，即复用当前对话。
-+            # 旧实现这里仍保持 will_start_new=True，导致每一轮都点「新建对话」。
-+            will_start_new = False
-+            reason = "threshold_disabled_reuse"
-         elif elapsed_seconds is not None and elapsed_seconds < threshold_value:
-             will_start_new = False
-             reason = "reuse_existing"
 diff --git a/app/core/parsers/deepseek_parser.py b/app/core/parsers/deepseek_parser.py
 index c761f4c..46e4362 100644
 --- a/app/core/parsers/deepseek_parser.py
@@ -370,7 +472,8 @@ index c761f4c..46e4362 100644
 +        """Synchronize a full fragments snapshot and emit only new RESPONSE text.
 +
 +        DeepSeek currently sends the fragment list with no ``o`` field:
-+
+ 
+-        for fragment in fragments:
 +            {"p":"response/fragments","v":[
 +              {"id":2,"type":"THINK",...},
 +              {"id":3,"type":"RESPONSE","content":"聚"}
@@ -387,8 +490,7 @@ index c761f4c..46e4362 100644
 +        next_ids: List[str] = []
 +        next_types: List[str] = []
 +        next_contents: List[str] = []
- 
--        for fragment in fragments:
++
 +        for position, fragment in enumerate(fragments):
              if not isinstance(fragment, dict):
                  continue
@@ -521,3 +623,116 @@ index c761f4c..46e4362 100644
              "fragment_types": list(self._fragment_types),
              "fragment_lengths": [len(item) for item in self._fragment_contents],
              "current_fragment_type": self._current_fragment_type,
+diff --git a/app/core/tab_pool_parts/session.py b/app/core/tab_pool_parts/session.py
+index 3ae004f..ba8cfb0 100644
+--- a/app/core/tab_pool_parts/session.py
++++ b/app/core/tab_pool_parts/session.py
+@@ -768,8 +768,6 @@ class TabSession:
+ 
+         if force_new:
+             reason = "force_new_enabled"
+-        elif threshold_value <= 0:
+-            reason = "threshold_disabled_reuse"
+         elif not normalized_domain:
+             reason = "missing_current_domain"
+         elif not last_activity_at:
+@@ -778,6 +776,11 @@ class TabSession:
+             reason = "domain_changed"
+         elif normalized_preset and last_preset and normalized_preset != last_preset:
+             reason = "preset_changed"
++        elif threshold_value <= 0:
++            # 阈值为 0 的语义是「不按时间自动新开」，即复用当前对话。
++            # 旧实现这里仍保持 will_start_new=True，导致每一轮都点「新建对话」。
++            will_start_new = False
++            reason = "threshold_disabled_reuse"
+         elif elapsed_seconds is not None and elapsed_seconds < threshold_value:
+             will_start_new = False
+             reason = "reuse_existing"
+diff --git a/main.py b/main.py
+index 2f2723f..f778e7a 100644
+--- a/main.py
++++ b/main.py
+@@ -264,8 +264,6 @@ def _find_startup_blank_tab_id(browser) -> str:
+ def _should_open_startup_pages(browser, is_restart: bool = False) -> bool:
+     if is_restart:
+         return False
+-    if not AppConfig.is_auto_open_browser_enabled():
+-        return False
+     try:
+         if _has_existing_meaningful_pages(browser):
+             return False
+@@ -504,37 +502,44 @@ async def lifespan(app: FastAPI):
+             startup_blank_tab_id = _capture_startup_blank_tab_id(browser)
+             if is_restart:
+                 logger.info("✅ 浏览器已连接 (检测到服务重启，跳过自动打开教程与引导页)")
+-            elif not AppConfig.is_auto_open_browser_enabled():
+-                logger.info("✅ 浏览器已连接 (AUTO_OPEN_BROWSER=false，跳过自动打开教程与引导页)")
+-            elif _should_open_startup_pages(browser, is_restart=is_restart):
+-                try:
+-                    base_url = _get_local_startup_base_url()
+-                    tutorial_url = f"{base_url}/static/tutorial/index.html"
+-                    guide_url = f"{base_url}/static/controlled-browser-guide.html"
+-                    logger.info(f"[startup] 首次启动，使用系统浏览器打开教程页: {tutorial_url}")
+-                    _open_startup_page_non_blocking(
+-                        tutorial_url,
+-                        page_name="教程页",
+-                        initial_delay_sec=1.2,
+-                    )
+-                    logger.info(f"[startup] 首次启动，准备在受控浏览器打开引导页: {guide_url}")
+-                    _open_controlled_browser_page_non_blocking(
+-                        browser,
+-                        guide_url,
+-                        page_name="受控浏览器引导页",
+-                        initial_delay_sec=0.8,
+-                        startup_blank_tab_id=startup_blank_tab_id,
+-                        is_restart=is_restart,
+-                    )
+-                except Exception as e:
+-                    logger.warning(f"⚠️ 无法打开教程页: {e}")
+             else:
+-                # 显示已连接状态
+-                try:
+-                    existing_tab_count = _count_existing_remote_pages(browser)
+-                except Exception:
+-                    existing_tab_count = "?"
+-                logger.info(f"✅ 浏览器已连接 (检测到 {existing_tab_count} 个现有网页，跳过教程)")
++                # 系统浏览器教程页受 AUTO_OPEN_BROWSER 控制（屏蔽外部弹窗）
++                if AppConfig.is_auto_open_browser_enabled() and _should_open_startup_pages(browser, is_restart=is_restart):
++                    try:
++                        base_url = _get_local_startup_base_url()
++                        tutorial_url = f"{base_url}/static/tutorial/index.html"
++                        logger.info(f"[startup] 首次启动，使用系统浏览器打开教程页: {tutorial_url}")
++                        _open_startup_page_non_blocking(
++                            tutorial_url,
++                            page_name="教程页",
++                            initial_delay_sec=1.2,
++                        )
++                    except Exception as e:
++                        logger.warning(f"⚠️ 无法打开教程页: {e}")
++
++                # 受控浏览器引导页始终尝试打开（不受 AUTO_OPEN_BROWSER 影响）
++                if _should_open_startup_pages(browser, is_restart=is_restart):
++                    try:
++                        base_url = _get_local_startup_base_url()
++                        guide_url = f"{base_url}/static/controlled-browser-guide.html"
++                        logger.info(f"[startup] 首次启动，准备在受控浏览器打开引导页: {guide_url}")
++                        _open_controlled_browser_page_non_blocking(
++                            browser,
++                            guide_url,
++                            page_name="受控浏览器引导页",
++                            initial_delay_sec=0.8,
++                            startup_blank_tab_id=startup_blank_tab_id,
++                            is_restart=is_restart,
++                        )
++                    except Exception as e:
++                        logger.warning(f"⚠️ 无法打开引导页: {e}")
++                else:
++                    # 显示已连接状态
++                    try:
++                        existing_tab_count = _count_existing_remote_pages(browser)
++                    except Exception:
++                        existing_tab_count = "?"
++                    logger.info(f"✅ 浏览器已连接 (检测到 {existing_tab_count} 个现有网页，跳过教程)")
+         else:
+             logger.warning(f"⚠️ 浏览器未连接: {health.get('error', '未知')}")
+         

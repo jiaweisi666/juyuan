@@ -28,7 +28,7 @@
 聚元是一个在本机运行的 AI 模型聚合网关。它通过受控浏览器使用网页端 DeepSeek，
 再将网页对话能力转换为标准的 OpenAI / Anthropic 兼容接口，同时提供统一桌面管理界面。
 
-当前 `0.1.1` 桌面产品化代码已经包含：
+当前 `0.1.2` 桌面产品化代码已经包含：
 
 - Tauri 2 独立桌面窗口。
 - React 19 + Vite 6 + Tailwind CSS 4 管理界面。
@@ -85,14 +85,14 @@
 下载最新 Windows x64 MSI：
 
 ```text
-juyuan_0.1.1_x64_zh-CN.msi
+juyuan_0.1.2_x64_zh-CN.msi
 ```
 
 同一 Release 还会提供：
 
-- `juyuan_0.1.1_x64_zh-CN.msi.sig`：Tauri 更新包签名。
+- `juyuan_0.1.2_x64_zh-CN.msi.sig`：Tauri 更新包签名。
 - `latest.json`：应用内更新清单。
-- `juyuan_0.1.1_x64_zh-CN.msi.sha256`：MSI 完整性校验。
+- `juyuan_0.1.2_x64_zh-CN.msi.sha256`：MSI 完整性校验。
 
 下载后可先核对 SHA256，再以管理员权限运行 MSI，完成 UAC 确认后从桌面快捷方式或
 开始菜单启动。
@@ -318,7 +318,7 @@ src-tauri\target\release\bundle\msi
 
 `.github/workflows/release.yml` 只处理 Windows x64，并支持：
 
-- 推送形如 `v0.1.1` 的版本 Tag。
+- 推送形如 `v0.1.2` 的版本 Tag。
 - 在 Actions 页面手动输入已有 Tag。
 
 任务会验证 Tag 位于 `origin/main` 历史中、版本号一致、Tag 尚无 Release，然后从固定
@@ -459,7 +459,7 @@ curl http://127.0.0.1:<实际端口>/v1/messages \
 - 尚未配置 Authenticode 代码签名。
 - Windows 可能对未签名的 MSI 显示“未知发布者”或 SmartScreen 提示。
 - GitHub Release 工作流默认生成 Draft，需要维护者核对后手动发布。
-- 首次 `0.1.1 → 0.1.2` 的完整应用内升级流程需要在下一个版本发布后实测。
+- `0.1.1 → 0.1.2` 的完整应用内升级流程需要在 `0.1.2` 正式发布后实测。
 - 网页自动化仍需要受控 Edge/Chrome。
 - 桌面版动态端口在每次启动后可能变化。
 - 干净 Windows 虚拟机中的安装、升级和卸载回归仍需执行。

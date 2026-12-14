@@ -1,5 +1,6 @@
 # Keep patch files byte-stable so `git apply` works on every platform.
 *.patch -text
+*.patch whitespace=-blank-at-eol,-blank-at-eof
 
 # Images are binary.
 *.png binary

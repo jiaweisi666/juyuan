@@ -1,7 +1,7 @@
 {
   "$schema": "../frontend/node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "聚元",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "identifier": "com.jiaweisi.juyuan",
   "build": {
     "beforeDevCommand": "npm --prefix ../frontend run dev -- --host 127.0.0.1",

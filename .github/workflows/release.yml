@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "要构建并发布的版本 Tag（例如 v0.1.1）"
+        description: "要构建并发布的版本 Tag（例如 v0.1.2）"
         required: true
         type: string
 
@@ -175,10 +175,18 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
+          $env:PYTHONIOENCODING = "utf-8"
           & backend/.venv/Scripts/python.exe -m unittest discover -s backend/tests -p "test_*.py" -v
           if ($LASTEXITCODE -ne 0) { throw "Backend tests failed." }
           npm --prefix frontend run build
           if ($LASTEXITCODE -ne 0) { throw "Frontend production build failed." }
+          Push-Location vendor/universal-web-api
+          try {
+            & .\venv\Scripts\python.exe -c "from main import app; required = {'/api/browser/open-url', '/api/browser/read-cookies'}; present = {getattr(route, 'path', '') for route in app.routes}; missing = required - present; print('Browser bridge routes:', sorted(present & required)); raise SystemExit(1 if missing else 0)"
+            if ($LASTEXITCODE -ne 0) { throw "Universal browser bridge routes are missing from the patched build." }
+          } finally {
+            Pop-Location
+          }
           cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
           if ($LASTEXITCODE -ne 0) { throw "Rust formatting check failed." }
           cargo check --locked --manifest-path src-tauri/Cargo.toml
@@ -189,7 +197,11 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $body = Get-Content -Raw docs/release-notes-v0.1.1.md
+          $releaseNotes = "docs/release-notes-$env:RELEASE_TAG.md"
+          if (-not (Test-Path -LiteralPath $releaseNotes)) {
+            throw "Release notes file is missing: $releaseNotes"
+          }
+          $body = Get-Content -Raw -LiteralPath $releaseNotes
           "body<<JUYUAN_RELEASE_NOTES_EOF" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
           $body | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
           "JUYUAN_RELEASE_NOTES_EOF" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append

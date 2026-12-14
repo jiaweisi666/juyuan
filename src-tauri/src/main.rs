@@ -597,8 +597,14 @@ fn create_tray(app: &AppHandle) -> tauri::Result<()> {
     let quit = MenuItem::with_id(app, "quit", "退出聚元", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&show, &hide, &quit])?;
 
-    TrayIconBuilder::with_id("juyuan-tray")
-        .menu(&menu)
+    let tray = TrayIconBuilder::with_id("juyuan-tray").tooltip("聚元");
+    let tray = if let Some(icon) = app.default_window_icon() {
+        tray.icon(icon.clone())
+    } else {
+        tray
+    };
+
+    tray.menu(&menu)
         .show_menu_on_left_click(false)
         .on_tray_icon_event(|tray, event| {
             if let TrayIconEvent::Click {

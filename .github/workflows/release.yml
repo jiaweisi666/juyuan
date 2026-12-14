@@ -212,9 +212,8 @@ jobs:
           releaseDraft: true
           prerelease: false
           retryAttempts: 2
-          uploadUpdaterJson: true
+          includeUpdaterJson: true
           updaterJsonPreferNsis: false
-          uploadUpdaterSignatures: true
           uploadPlainBinary: false
 
       - name: Generate and upload MSI SHA256

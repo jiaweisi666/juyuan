@@ -155,19 +155,8 @@ jobs:
         working-directory: frontend
         run: npm ci
 
-      - name: Run source tests and build checks
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          & backend/.venv/Scripts/python.exe -m unittest discover -s backend/tests -p "test_*.py" -v
-          if ($LASTEXITCODE -ne 0) { throw "Backend tests failed." }
-          npm --prefix frontend run build
-          if ($LASTEXITCODE -ne 0) { throw "Frontend production build failed." }
-          cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
-          if ($LASTEXITCODE -ne 0) { throw "Rust formatting check failed." }
-          cargo check --locked --manifest-path src-tauri/Cargo.toml
-          if ($LASTEXITCODE -ne 0) { throw "Rust compilation check failed." }
-
+      # Sidecars must be built before cargo check: tauri's build.rs
+      # validates that every externalBin binary already exists.
       - name: Build both Python Sidecars
         shell: pwsh
         run: |
@@ -182,6 +171,19 @@ jobs:
               throw "Missing sidecar: $binary"
             }
           }
+
+      - name: Run source tests and build checks
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          & backend/.venv/Scripts/python.exe -m unittest discover -s backend/tests -p "test_*.py" -v
+          if ($LASTEXITCODE -ne 0) { throw "Backend tests failed." }
+          npm --prefix frontend run build
+          if ($LASTEXITCODE -ne 0) { throw "Frontend production build failed." }
+          cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
+          if ($LASTEXITCODE -ne 0) { throw "Rust formatting check failed." }
+          cargo check --locked --manifest-path src-tauri/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { throw "Rust compilation check failed." }
 
       - name: Load Chinese release notes
         id: release_notes

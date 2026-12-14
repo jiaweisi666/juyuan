@@ -85,14 +85,14 @@
 下载最新 Windows x64 MSI：
 
 ```text
-聚元_0.1.1_x64_zh-CN.msi
+juyuan_0.1.1_x64_zh-CN.msi
 ```
 
 同一 Release 还会提供：
 
-- `聚元_0.1.1_x64_zh-CN.msi.sig`：Tauri 更新包签名。
+- `juyuan_0.1.1_x64_zh-CN.msi.sig`：Tauri 更新包签名。
 - `latest.json`：应用内更新清单。
-- `聚元_0.1.1_x64_zh-CN.msi.sha256`：MSI 完整性校验。
+- `juyuan_0.1.1_x64_zh-CN.msi.sha256`：MSI 完整性校验。
 
 下载后可先核对 SHA256，再以管理员权限运行 MSI，完成 UAC 确认后从桌面快捷方式或
 开始菜单启动。

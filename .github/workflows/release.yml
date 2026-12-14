@@ -229,7 +229,7 @@ jobs:
           $hash = Get-FileHash -LiteralPath $msi.FullName -Algorithm SHA256
           $checksumPath = "$($msi.FullName).sha256"
           "$($hash.Hash.ToLowerInvariant())  $($msi.Name)" |
-            Set-Content -LiteralPath $checksumPath -Encoding ascii
+            Set-Content -LiteralPath $checksumPath -Encoding utf8NoBOM
 
           gh release upload $env:RELEASE_TAG $checksumPath --repo $env:GITHUB_REPOSITORY
           if ($LASTEXITCODE -ne 0) {

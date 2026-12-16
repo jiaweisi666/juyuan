@@ -21,7 +21,6 @@ import {
   PlusIcon,
   CheckIcon,
   RefreshIcon,
-  LinkIcon,
   ShieldIcon,
   AlertIcon,
   InfoIcon,
@@ -126,17 +125,12 @@ export default function KeysPage({ onToast }) {
   return (
     <div className="flex h-full flex-col px-5 py-4">
       <PageHeader
-        title="API 密钥"
-        desc="把聚元支持的四个 DeepSeek 模型签发为 API Key，供第三方应用以 OpenAI / Anthropic 协议调用。"
+        title="API 接入"
+        desc="创建一把密钥，再把接口地址填进 Trae、Cursor 或其他兼容 OpenAI 的应用。"
         actions={
-          <>
-            <Button icon={RefreshIcon} onClick={load} loading={loading}>
-              刷新
-            </Button>
-            <Button variant="primary" icon={PlusIcon} onClick={() => setShowCreate(true)}>
-              新建密钥
-            </Button>
-          </>
+          <Button variant="primary" icon={PlusIcon} onClick={() => setShowCreate(true)}>
+            新建密钥
+          </Button>
         }
       />
 
@@ -147,15 +141,31 @@ export default function KeysPage({ onToast }) {
           </div>
         ) : (
           <div className="flex flex-col gap-4 pb-2">
+            {/* 接入信息：先告诉用户接口填在哪里，再管理密钥 */}
+            <IntegrationCard meta={meta} onCopy={copyText} />
+
             {/* 密钥列表 */}
             <div>
-              <SectionTitle icon={ShieldIcon}>已签发密钥（{keys.length}）</SectionTitle>
+              <div className="mb-2.5 flex items-center justify-between">
+                <SectionTitle icon={ShieldIcon} className="mb-0">
+                  我的 API 密钥（{keys.length}）
+                </SectionTitle>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  icon={RefreshIcon}
+                  onClick={load}
+                  loading={loading}
+                >
+                  刷新
+                </Button>
+              </div>
               <Card className="divide-y divide-line">
                 {keys.length === 0 ? (
                   <Empty
                     icon={KeyIcon}
                     title="还没有 API 密钥"
-                    desc="点击右上角「新建密钥」，选择要授权的模型后即可供 Trae 等第三方应用调用。"
+                    desc="点击右上角「新建密钥」。默认允许使用全部 4 个 DeepSeek 模型。"
                   />
                 ) : (
                   keys.map((item) => (
@@ -171,12 +181,6 @@ export default function KeysPage({ onToast }) {
                   ))
                 )}
               </Card>
-            </div>
-
-            {/* 接入指南 */}
-            <div>
-              <SectionTitle icon={LinkIcon}>第三方接入</SectionTitle>
-              <IntegrationCard meta={meta} onCopy={copyText} />
             </div>
           </div>
         )}
@@ -224,23 +228,14 @@ function KeyRow({ item, busy, onCopy, onReveal, onToggle, onDelete }) {
 
       <div className="flex flex-wrap items-center gap-2 pl-[42px]">
         <span className={CODE_CLS}>{models.length ? `${models.length} 个模型` : '全部模型（4 个）'}</span>
-        <span className="text-[11px] text-ink-3">调用 {item.usage_count || 0} 次</span>
-        {item.last_used_at ? (
-          <span className="text-[11px] text-ink-3">最近 {formatTime(item.last_used_at)}</span>
+        {item.usage_count > 0 ? (
+          <span className="text-[11px] text-ink-3">已调用 {item.usage_count} 次</span>
         ) : null}
       </div>
 
       <div className="flex flex-wrap items-center gap-1.5 pl-[42px]">
         <Button size="sm" variant="ghost" icon={CopyIcon} onClick={() => onReveal(item.id)} loading={busy}>
           复制密钥
-        </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          icon={busy ? undefined : item.enabled ? AlertIcon : CheckIcon}
-          onClick={() => onToggle(item)}
-        >
-          {item.enabled ? '禁用' : '启用'}
         </Button>
         <div className="flex-1" />
         <Button size="sm" variant="danger" icon={TrashIcon} onClick={() => onDelete(item)} disabled={busy}>
@@ -271,9 +266,9 @@ function IntegrationCard({ meta, onCopy }) {
       <div className="flex items-start gap-3 rounded-xl bg-gradient-to-r from-[#f1f8ff] via-white to-white p-3 ring-1 ring-line/60">
         <img src="./juyuan-logo.png" alt="" className="size-10 rounded-xl border border-white bg-white object-contain p-0.5 shadow-sm" />
         <div className="min-w-0">
-          <div className="text-[12px] font-semibold text-ink">把聚元接入你的工具</div>
+          <div className="text-[12px] font-semibold text-ink">1. 复制接口地址　2. 填入你的应用　3. 使用刚创建的密钥</div>
           <p className="mt-0.5 text-[11px] leading-relaxed text-ink-3">
-            任意兼容 OpenAI / Anthropic 协议的应用（Trae、Cursor、Claude Code、各类 SDK）都可以把接口地址指向本网关。
+            Trae、Cursor、Cherry Studio 及兼容 OpenAI / Anthropic 的 SDK 都可以使用。聚元和目标应用需要在同一台电脑运行。
           </p>
         </div>
       </div>
@@ -285,18 +280,11 @@ function IntegrationCard({ meta, onCopy }) {
           <CopyableRow value={anthropicBase} onCopy={onCopy} />
         </Field>
       </div>
-      <Field label="调用示例（model 可填 deepseek-chat / deepseek-reasoner 等）">
-        <pre className="overflow-x-auto rounded-xl border border-line/80 bg-[#f7faff] px-3.5 py-3 font-mono text-[11px] leading-relaxed text-ink-2">
-          {curl}
-        </pre>
-      </Field>
-
-      {/* 折叠展开：小白详细指南 */}
       <button
         onClick={() => setExpanded((v) => !v)}
         className="flex items-center gap-1 self-start rounded-md bg-brand-soft/50 px-2 py-1 text-[12px] font-medium text-brand transition-colors hover:bg-brand-soft"
       >
-        <span>{expanded ? '收起' : '展开'} 详细使用指南</span>
+        <span>{expanded ? '收起' : '查看'}调用示例与第三方应用配置</span>
         <span className={`transition-transform ${expanded ? 'rotate-180' : ''}`}>
           <ChevronDownIcon size={14} />
         </span>
@@ -305,40 +293,25 @@ function IntegrationCard({ meta, onCopy }) {
       {expanded && (
         <div className="flex flex-col gap-3 rounded-md bg-surface-2/60 p-3 text-[12px] leading-relaxed text-ink-2">
           <div>
-            <span className="font-semibold text-ink">1. API Key 是什么？</span>
+            <span className="font-semibold text-ink">在 Trae / Cursor 等 OpenAI 兼容客户端中</span>
             <p className="mt-0.5">
-              API Key 是一把「钥匙」。第三方应用（如 Trae、Cursor）需要它才能调用本网关。你先在上方「新建密钥」生成一把，复制后填到第三方应用里即可。
+              选择“OpenAI 兼容”，Base URL 填 <code className="rounded bg-surface px-1 py-0.5 font-mono text-[11px]">{openaiBase}</code>，API Key 填聚元生成的密钥。
             </p>
           </div>
           <div>
-            <span className="font-semibold text-ink">2. Base URL 是什么？</span>
+            <span className="font-semibold text-ink">模型名称</span>
             <p className="mt-0.5">
-              Base URL 是「接口地址」。告诉第三方应用「去哪里找网关」。默认是 <code className="rounded bg-surface px-1 py-0.5 font-mono text-[11px]">{openaiBase}</code>，通常只需复制粘贴到第三方应用的「OpenAI Base URL」或「API 地址」一栏。
+              推荐先填写 <code className="rounded bg-surface px-1 py-0.5 font-mono text-[11px]">deepseek-chat</code>。也可以使用
+              <code className="mx-1 rounded bg-surface px-1 py-0.5 font-mono text-[11px]">deepseek-reasoner</code>、
+              <code className="mx-1 rounded bg-surface px-1 py-0.5 font-mono text-[11px]">deepseek-chat-online</code>、
+              <code className="mx-1 rounded bg-surface px-1 py-0.5 font-mono text-[11px]">deepseek-reasoner-online</code>。
             </p>
           </div>
           <div>
-            <span className="font-semibold text-ink">3. 模型怎么填？</span>
-            <p className="mt-0.5">
-              在第三方应用的「模型」一栏，填写本网关支持的模型名即可，例如：
-            </p>
-            <ul className="mt-1 list-inside list-disc space-y-0.5 pl-1">
-              <li><code className="rounded bg-surface px-1 py-0.5 font-mono text-[11px]">deepseek-chat</code> — 标准对话模式</li>
-              <li><code className="rounded bg-surface px-1 py-0.5 font-mono text-[11px]">deepseek-reasoner</code> — 深度思考模式</li>
-              <li><code className="rounded bg-surface px-1 py-0.5 font-mono text-[11px]">deepseek-chat-online</code> — 在线搜索模式</li>
-              <li><code className="rounded bg-surface px-1 py-0.5 font-mono text-[11px]">deepseek-reasoner-online</code> — 深度思考 + 在线</li>
-            </ul>
-          </div>
-          <div>
-            <span className="font-semibold text-ink">4. 以 Trae 为例的配置步骤</span>
-            <p className="mt-0.5">
-              打开 Trae → 设置 → 模型提供方 → 选择「OpenAI 兼容」→ Base URL 填 <code className="rounded bg-surface px-1 py-0.5 font-mono text-[11px]">{openaiBase}</code> → API Key 填你从本网关复制的密钥 → 模型填 <code className="rounded bg-surface px-1 py-0.5 font-mono text-[11px]">deepseek-chat</code> → 保存即可开始使用。
-            </p>
-          </div>
-          <div>
-            <span className="font-semibold text-ink">5. 注意事项</span>
-            <p className="mt-0.5">
-              网关和第三方应用必须在同一台电脑运行（默认只监听 127.0.0.1）。如果第三方应用报「连接失败」，请检查网关是否已启动（看左下角绿灯）。
-            </p>
+            <span className="font-semibold text-ink">命令行示例</span>
+            <pre className="mt-1 overflow-x-auto rounded-xl border border-line/80 bg-white px-3 py-2.5 font-mono text-[11px] leading-relaxed text-ink-2">
+              {curl}
+            </pre>
           </div>
         </div>
       )}
@@ -360,11 +333,13 @@ function CopyableRow({ value, onCopy }) {
 function CreateKeyModal({ open, meta, loading, onClose, onSubmit }) {
   const [name, setName] = useState('')
   const [selected, setSelected] = useState([])
+  const [showModels, setShowModels] = useState(false)
 
   useEffect(() => {
     if (open) {
       setName('')
       setSelected([])
+      setShowModels(false)
     }
   }, [open])
 
@@ -403,56 +378,82 @@ function CreateKeyModal({ open, meta, loading, onClose, onSubmit }) {
           <Input value={name} placeholder="未命名密钥" onChange={(e) => setName(e.target.value)} />
         </Field>
 
-        <div className="flex items-center justify-between">
-          <span className="text-[12px] font-medium text-ink-2">
-            模型授权{selected.length ? `（已选 ${selected.length}）` : '（默认全部）'}
-          </span>
-          <div className="flex gap-2">
-            <button
-              className="text-[11px] text-brand hover:underline"
-              onClick={() => setSelected(models.map((m) => m.id))}
-            >
-              全选
-            </button>
-            <button className="text-[11px] text-ink-3 hover:underline" onClick={() => setSelected([])}>
-              清空
-            </button>
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-line/80 bg-surface-2/60 px-3 py-2.5">
+          <div>
+            <div className="text-[12px] font-medium text-ink-2">可用模型</div>
+            <div className="mt-0.5 text-[11px] text-ink-3">
+              {selected.length ? `仅允许已选的 ${selected.length} 个模型` : '默认允许全部 4 个 DeepSeek 模型'}
+            </div>
           </div>
+          <button
+            type="button"
+            onClick={() => setShowModels((value) => !value)}
+            className="text-[11px] font-medium text-brand hover:underline"
+          >
+            {showModels ? '收起高级选项' : '限制可用模型'}
+          </button>
         </div>
 
-        <div className="max-h-[260px] overflow-y-auto rounded-xl border border-line/80 bg-white/70">
-          {Object.entries(grouped).map(([owner, ids]) => (
-            <div key={owner} className="border-b border-line/60 px-3 py-2.5 last:border-b-0">
-              <div className="mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-ink-3">
-                <span className="size-1.5 rounded-full bg-brand/70" />
-                {owner}
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {ids.map((id) => {
-                  const active = selected.includes(id)
-                  return (
-                    <button
-                      key={id}
-                      onClick={() => toggleModel(id)}
-                      className={`ui-press flex items-center gap-1 rounded-lg border px-2 py-1 font-mono text-[10px] transition-all ${
-                        active
-                          ? 'border-brand/30 bg-brand-soft text-brand-ink shadow-[inset_0_0_0_1px_rgba(47,134,246,0.08)]'
-                          : 'border-line/80 bg-surface-2/70 text-ink-2 hover:border-line-strong hover:bg-white'
-                      }`}
-                    >
-                      {active ? <CheckIcon size={11} /> : null}
-                      {id}
-                    </button>
-                  )
-                })}
+        {showModels ? (
+          <>
+            <div className="flex items-center justify-between">
+              <span className="text-[12px] font-medium text-ink-2">
+                选择这个密钥允许调用的模型
+              </span>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  className="text-[11px] text-brand hover:underline"
+                  onClick={() => setSelected(models.map((m) => m.id))}
+                >
+                  全选
+                </button>
+                <button
+                  type="button"
+                  className="text-[11px] text-ink-3 hover:underline"
+                  onClick={() => setSelected([])}
+                >
+                  全部允许
+                </button>
               </div>
             </div>
-          ))}
-        </div>
+
+            <div className="max-h-[220px] overflow-y-auto rounded-xl border border-line/80 bg-white/70">
+              {Object.entries(grouped).map(([owner, ids]) => (
+                <div key={owner} className="border-b border-line/60 px-3 py-2.5 last:border-b-0">
+                  <div className="mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-ink-3">
+                    <span className="size-1.5 rounded-full bg-brand/70" />
+                    {owner}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {ids.map((id) => {
+                      const active = selected.includes(id)
+                      return (
+                        <button
+                          type="button"
+                          key={id}
+                          onClick={() => toggleModel(id)}
+                          className={`ui-press flex items-center gap-1 rounded-lg border px-2 py-1 font-mono text-[10px] transition-all ${
+                            active
+                              ? 'border-brand/30 bg-brand-soft text-brand-ink shadow-[inset_0_0_0_1px_rgba(47,134,246,0.08)]'
+                              : 'border-line/80 bg-surface-2/70 text-ink-2 hover:border-line-strong hover:bg-white'
+                          }`}
+                        >
+                          {active ? <CheckIcon size={11} /> : null}
+                          {id}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </>
+        ) : null}
 
         <div className="flex items-start gap-1.5 text-[11px] text-ink-3">
           <InfoIcon size={13} className="mt-0.5 shrink-0" />
-          不选择任何模型表示授予「全部模型」权限（当前为 4 个 DeepSeek 模型）。选择后仅可调用所选模型。
+          不限制模型最省心。限制后，这个密钥只能调用你勾选的模型。
         </div>
       </div>
     </Modal>
@@ -480,7 +481,7 @@ function SecretModal({ open, name, secret, onClose, onCopy }) {
       <div className="flex flex-col gap-3">
         <div className="flex items-start gap-2 rounded-md bg-func-orange-soft px-3 py-2 text-[12px] text-func-orange">
           <AlertIcon size={15} className="mt-0.5 shrink-0" />
-          <span>请立即复制并妥善保存，密钥不会再次完整显示（仍可在列表中重新取回）。</span>
+          <span>请现在复制并保存。之后仍可在密钥列表中点击“复制密钥”重新取回。</span>
         </div>
         {name ? <div className="text-[12px] text-ink-3">名称：{name}</div> : null}
         <code className="break-all rounded-md border border-line bg-surface-2 px-3 py-2 font-mono text-[12px] text-ink">
@@ -491,19 +492,13 @@ function SecretModal({ open, name, secret, onClose, onCopy }) {
   )
 }
 
-function SectionTitle({ icon: Icon, children }) {
+function SectionTitle({ icon: Icon, children, className = '' }) {
   return (
-    <div className="mb-2.5 flex items-center gap-2 text-[13px] font-semibold text-ink-2">
+    <div className={`mb-2.5 flex items-center gap-2 text-[13px] font-semibold text-ink-2 ${className}`}>
       <span className="flex size-6 items-center justify-center rounded-lg bg-brand-soft/80 text-brand-ink">
         <Icon size={13} />
       </span>
       {children}
     </div>
   )
-}
-
-function formatTime(ts) {
-  if (!ts) return '-'
-  const d = new Date(ts * 1000)
-  return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }

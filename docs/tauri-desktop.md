@@ -74,7 +74,7 @@ npm run dev
 当前输出：
 
 ```text
-src-tauri\target\release\bundle\msi\聚元_0.1.2_x64_zh-CN.msi
+src-tauri\target\release\bundle\msi\聚元_0.2.0_x64_zh-CN.msi
 ```
 
 MSI 使用代码页 936 的 zh-CN 本地化配置，并内嵌 WebView2 离线安装程序。
@@ -146,5 +146,5 @@ $env:JUYUAN_LEGACY_BROWSER_PROFILE = "D:\old-juyuan\vendor\universal-web-api\chr
 - MSI 为当前正式安装包格式。NSIS 工具插件被本机 Defender 阻止，因此未继续使用 NSIS。
 - 尚未配置 Authenticode 代码签名证书，Windows 可能显示 SmartScreen 提示。
 - GitHub Release 工作流默认创建 Draft，需要维护者核对后手动 Publish。
-- `0.1.1 → 0.1.2` 的实际应用内升级需要在 `0.1.2` 正式发布后完成端到端实测。
+- `0.1.2 → 0.2.0` 的实际应用内升级需要在 `0.2.0` 正式发布后完成端到端实测。
 - MSI 安装需要管理员权限；升级和卸载默认保留 `%LOCALAPPDATA%\Juyuan`。

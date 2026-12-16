@@ -1,7 +1,7 @@
 {
   "name": "juyuan-console",
   "private": true,
-  "version": "0.1.2",
+  "version": "0.2.0",
   "type": "module",
   "description": "聚元 AI 模型聚合网关 - 统一对话窗口与管理面板",
   "scripts": {

@@ -166,6 +166,14 @@ export const InfoIcon = (p) => (
   </Icon>
 )
 
+export const GuideIcon = (p) => (
+  <Icon {...p}>
+    <path d="M5 4.5A2.5 2.5 0 0 1 7.5 2H20v17H7.5A2.5 2.5 0 0 0 5 21.5z" />
+    <path d="M5 4.5v17" />
+    <path d="M9 7h7M9 11h7" />
+  </Icon>
+)
+
 export const ZapIcon = (p) => (
   <Icon {...p}>
     <path d="M13.2 3 5.5 13.2h4.6L10 21l7.7-10.2h-4.6z" />
